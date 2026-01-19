@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AI Keyboard – Stable Prototype</title>
+
+<style>
+  * { box-sizing: border-box; font-family: Inter, system-ui, sans-serif; }
+
+  body {
+    margin: 0;
+    height: 100vh;
+    background: radial-gradient(circle at top, #0f172a, #020617);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    color: #e5e7eb;
+  }
+
+  .app {
+    width: 780px;
+    padding: 26px;
+    border-radius: 18px;
+    background: linear-gradient(145deg, #0f172a, #020617);
+    box-shadow: 0 40px 80px rgba(0,0,0,.65);
+  }
+
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+  }
+
+  .controls {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    font-size: 13px;
+    color: #cbd5f5;
+  }
+
+  select {
+    background: #020617;
+    color: #e5e7eb;
+    border: 1px solid #334155;
+    padding: 7px 12px;
+    border-radius: 8px;
+  }
+
+  input[type="checkbox"] {
+    accent-color: #38bdf8;
+  }
+
+  .editor {
+    border: 1px solid rgba(148,163,184,.18);
+    border-radius: 16px;
+    padding: 18px;
+    background: rgba(2,6,23,.7);
+  }
+
+  textarea {
+    width: 100%;
+    height: 170px;
+    resize: none;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #e5e7eb;
+    font-size: 15px;
+    line-height: 1.7;
+  }
+
+  .preview {
+    margin-top: 14px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: linear-gradient(
+      135deg,
+      rgba(56,189,248,.18),
+      rgba(59,130,246,.08)
+    );
+    border: 1px solid rgba(56,189,248,.35);
+    display: none;
+  }
+
+  .preview small {
+    display: block;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .4px;
+    color: #93c5fd;
+    margin-bottom: 6px;
+  }
+
+  .preview p {
+    margin: 0;
+    font-size: 14.5px;
+    color: #e0f2fe;
+  }
+
+  .footer {
+    margin-top: 16px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #94a3b8;
+  }
+
+  .key {
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: rgba(148,163,184,.12);
+    border: 1px solid rgba(148,163,184,.25);
+    font-size: 11px;
+  }
+</style>
+</head>
+
+<body>
+
+<div class="app">
+
+  <div class="header">
+    <h2>AI Keyboard</h2>
+    <div class="controls">
+      <select id="context">
+        <option value="email">Email</option>
+        <option value="chat">Chat</option>
+        <option value="code">Code</option>
+      </select>
+      <label>
+        <input type="checkbox" id="grammarToggle" checked> Grammar
+      </label>
+    </div>
+  </div>
+
+  <div class="editor">
+    <textarea id="input" placeholder="Start typing…"></textarea>
+    <div id="preview" class="preview"></div>
+  </div>
+
+  <div class="footer">
+    <span><span class="key">Tab</span> Apply</span>
+    <span><span class="key">Esc</span> Dismiss</span>
+    <span><span class="key">Alt</span> + <span class="key">C</span> Clear</span>
+  </div>
+
+</div>
+
+<script>
+const textarea = document.getElementById("input");
+const preview = document.getElementById("preview");
+const context = document.getElementById("context");
+const grammarToggle = document.getElementById("grammarToggle");
+
+let activeSuggestion = "";
+
+/* ---------- UTIL ---------- */
+const hasWord = (text, word) =>
+  new RegExp(`\\b${word}\\b`, "i").test(text);
+
+const autoCapitalize = (text) =>
+  text.replace(/(^\s*[a-z])|([.!?]\s+[a-z])/g, m => m.toUpperCase());
+
+/* ---------- INTENT ---------- */
+function getIntent(text, mode) {
+  const t = text.toLowerCase();
+
+  if (mode === "email") {
+    if (hasWord(t, "apply"))
+      return "I would like to apply for this opportunity and express my sincere interest in the role.";
+    if (hasWord(t, "request"))
+      return "I am writing to formally request further information regarding this matter.";
+  }
+
+  if (mode === "chat") {
+    if (hasWord(t, "hi") || hasWord(t, "hello"))
+      return "Hey! How are you doing today?";
+    if (hasWord(t, "meet"))
+      return "Do you want to meet sometime this week?";
+  }
+
+  if (mode === "code") {
+    if (hasWord(t, "if"))
+      return "if (condition) {\n  \n} else {\n  \n}";
+    if (hasWord(t, "for") && hasWord(t, "loop"))
+      return "for (let i = 0; i < n; i++) {\n  \n}";
+  }
+
+  return "";
+}
+
+/* ---------- GRAMMAR ---------- */
+function grammarFix(text) {
+  let out = text;
+
+  const spelling = [
+    [/\bteh\b/gi, "the"],
+    [/\brecieve\b/gi, "receive"],
+    [/\badress\b/gi, "address"],
+    [/\bwierd\b/gi, "weird"],
+    [/\bdefinately\b/gi, "definitely"],
+    [/\boccured\b/gi, "occurred"]
+  ];
+  spelling.forEach(([r,v]) => out = out.replace(r,v));
+
+  const sva = [
+    [/\bI\s+is\b/gi, "I am"],
+    [/\byou\s+is\b/gi, "you are"],
+    [/\b(he|she|it)\s+are\b/gi, "$1 is"],
+    [/\b(he|she|it)\s+have\b/gi, "$1 has"],
+    [/\bthey\s+is\b/gi, "they are"],
+    [/\bwe\s+is\b/gi, "we are"]
+  ];
+  sva.forEach(([r,v]) => out = out.replace(r,v));
+
+  out = out.replace(/\ba\s+([aeiou])/gi, "an $1");
+  out = out.replace(/\ban\s+([^aeiou\s])/gi, "a $1");
+  out = out.replace(/\b(\w+)\s+\1\b/gi, "$1");
+
+  out = autoCapitalize(out.trim());
+  if (out && !/[.!?]$/.test(out)) out += ".";
+
+  return out !== text ? out : "";
+}
+
+/* ---------- INPUT ---------- */
+textarea.addEventListener("input", () => {
+  preview.style.display = "none";
+  activeSuggestion = "";
+
+  const intent = getIntent(textarea.value, context.value);
+  if (intent) {
+    showPreview("AI Suggestion", intent);
+    activeSuggestion = intent;
+    return;
+  }
+
+  if (grammarToggle.checked) {
+    const fix = grammarFix(textarea.value);
+    if (fix) {
+      showPreview("Grammar Correction", fix);
+      activeSuggestion = fix;
+    }
+  }
+});
+
+/* ---------- KEYS ---------- */
+textarea.addEventListener("keydown", (e) => {
+  if (e.key === "Tab" && activeSuggestion) {
+    e.preventDefault();
+    textarea.value = activeSuggestion;
+    hidePreview();
+  }
+
+  if (e.key === "Escape") hidePreview();
+
+  if (e.altKey && e.key.toLowerCase() === "c") {
+    e.preventDefault();
+    textarea.value = "";
+    hidePreview();
+  }
+});
+
+context.addEventListener("change", hidePreview);
+
+/* ---------- UI ---------- */
+function showPreview(label, text) {
+  preview.innerHTML = `<small>${label}</small><p>${text}</p>`;
+  preview.style.display = "block";
+}
+
+function hidePreview() {
+  preview.style.display = "none";
+  activeSuggestion = "";
+}
+</script>
+
+</body>
+</html>
